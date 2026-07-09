@@ -1,0 +1,23 @@
+{
+  "name": "vocab-highlight-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "remotion studio src/index.ts",
+    "build": "remotion render src/index.ts HighlightVideo out/highlight-transparent.mov --codec=prores --prores-profile=4444 --pixel-format=yuva444p10le",
+    "build:webm": "remotion render src/index.ts HighlightVideo out/highlight-transparent.webm --codec=vp8 --pixel-format=yuva420p",
+    "still": "remotion still src/index.ts HighlightVideo out/still.png"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.487",
+    "@remotion/transitions": "4.0.487",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.487"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.1",
+    "@types/react-dom": "^18.3.1",
+    "typescript": "5.5.4"
+  }
+}
