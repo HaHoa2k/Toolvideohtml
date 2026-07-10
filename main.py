@@ -1,45 +1,75 @@
-"""Module 4: Video Compositing.
+"""Pipeline entrypoint.
 
-Orchestrates the pipeline: for each slide, generate audio (M2) and render an
-image (M3), then stitch the results into a single vertical MP4 video.
+For each slide: generate audio (M2), then hand the slide data and audio
+durations to the Remotion project as props and render the final MP4 with
+`remotion render`.
 """
 
+import json
+import subprocess
 from pathlib import Path
 
-from moviepy.editor import AudioFileClip, ImageClip, concatenate_videoclips
+from moviepy import AudioFileClip
 
 from m1_data import SLIDES
 from m2_audio import generate_audio
-from m3_render import render_image
 
-AUDIO_DIR = "output/audio"
-IMAGE_DIR = "output/images"
-VIDEO_OUTPUT = "output/final_video.mp4"
+REPO_ROOT = Path(__file__).parent
+AUDIO_DIR = REPO_ROOT / "output" / "audio"
+PROPS_PATH = REPO_ROOT / "remotion" / "src" / "data" / "slides.json"
+VIDEO_OUTPUT = REPO_ROOT / "output" / "final_video.mp4"
+FPS = 30
+COMPOSITION_ID = "MainVideo"
+REMOTION_ENTRY = "src/index.ts"
 
 
-def build_video(slides=SLIDES, video_output: str = VIDEO_OUTPUT) -> str:
-    clips = []
-
+def build_props(slides=SLIDES) -> list[dict]:
+    """Generate audio for each slide and return its Remotion props."""
+    props = []
     for slide in slides:
-        audio_path = generate_audio(slide["voice_text"], f"{AUDIO_DIR}/{slide['id']}.mp3")
-        image_path = render_image(slide, IMAGE_DIR)
+        audio_path = generate_audio(slide["voice_text"], str(AUDIO_DIR / f"{slide['id']}.mp3"))
+        duration = AudioFileClip(audio_path).duration
+        props.append(
+            {
+                "id": slide["id"],
+                "chinese": slide["chinese"],
+                "pinyin": slide["pinyin"],
+                "meaning": slide["meaning"],
+                # Relative to the Remotion public dir (output/), see remotion.config.ts
+                "audioSrc": f"audio/{slide['id']}.mp3",
+                "durationInFrames": max(1, round(duration * FPS)),
+            }
+        )
+    return props
 
-        audio_clip = AudioFileClip(audio_path)
-        image_clip = ImageClip(image_path).set_duration(audio_clip.duration)
-        image_clip = image_clip.set_audio(audio_clip)
 
-        clips.append(image_clip)
+def render_video(slides=SLIDES, video_output: Path = VIDEO_OUTPUT) -> str:
+    props = build_props(slides)
 
-    final_clip = concatenate_videoclips(clips, method="compose")
-
-    output_path = Path(video_output)
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    final_clip.write_videofile(
-        str(output_path), fps=24, codec="libx264", audio_codec="aac"
+    PROPS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    PROPS_PATH.write_text(
+        json.dumps({"slides": props}, ensure_ascii=False, indent=2), encoding="utf-8"
     )
 
-    return str(output_path)
+    video_output.parent.mkdir(parents=True, exist_ok=True)
+
+    subprocess.run(
+        [
+            "npx",
+            "remotion",
+            "render",
+            REMOTION_ENTRY,
+            COMPOSITION_ID,
+            str(video_output.resolve()),
+            f"--props={PROPS_PATH}",
+            f"--public-dir={AUDIO_DIR.parent}",
+        ],
+        check=True,
+        cwd=REPO_ROOT / "remotion",
+    )
+
+    return str(video_output)
 
 
 if __name__ == "__main__":
-    build_video()
+    render_video()

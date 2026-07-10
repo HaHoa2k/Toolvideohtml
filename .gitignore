@@ -3,3 +3,6 @@ __pycache__/
 .venv/
 venv/
 output/
+remotion/node_modules/
+remotion/.remotion/
+remotion/src/data/slides.json
